@@ -1,0 +1,270 @@
+ENTERPRISE NETWORK & SECURITY LAB
+
+>>> ISP <<<
+
+enable
+configure terminal
+
+hostname ISP
+
+interface GigabitEthernet0/0
+ ip address 203.0.113.1 255.255.255.252
+ no shutdown
+
+end
+write memory
+
+
+>>> HQ R1 <<<
+
+enable
+configure terminal
+
+hostname R1-HQ
+
+no ip domain-lookup
+
+!
+! ISP
+!
+interface GigabitEthernet0/0
+ ip address 203.0.113.2 255.255.255.252
+ ip nat outside
+ no shutdown
+
+!
+! R2 / Area 1
+!
+interface GigabitEthernet0/1
+ ip address 10.2.2.1 255.255.255.252
+ ip nat inside
+ no shutdown
+
+!
+! R3 / Area 2
+!
+interface GigabitEthernet0/2
+ ip address 10.3.3.1 255.255.255.252
+ ip nat inside
+ no shutdown
+
+!
+! HQ / S1 / Area 0
+!
+interface GigabitEthernet0/3
+ ip address 10.1.1.1 255.255.255.0
+ ip nat inside
+ no shutdown
+ex
+
+ip route 0.0.0.0 0.0.0.0 203.0.113.1
+
+>>> OSPF <<< 
+R1 OSPF Multi-Area Configuration
+
+router ospf 10
+ router-id 1.1.1.1
+
+ network 10.1.1.0 0.0.0.255 area 0
+ network 10.2.2.0 0.0.0.3 area 1
+ network 10.3.3.0 0.0.0.3 area 2
+
+ passive-interface GigabitEthernet0/3
+
+ default-information originate
+
+
+ >>> ACL <<<
+
+access-list 1 permit 192.168.10.0 0.0.0.255
+access-list 1 permit 192.168.20.0 0.0.0.255
+access-list 1 permit 10.1.1.0 0.0.0.255
+
+ >>> PAT <<<
+
+ ip nat inside source list 1 interface GigabitEthernet0/0 overload
+
+
+ >>> BRANCH R2 <<<
+
+enable
+configure terminal
+
+hostname R2-BRANCH1
+
+no ip domain-lookup
+
+interface GigabitEthernet0/0
+ ip address 10.2.2.2 255.255.255.252
+ no shutdown
+
+interface GigabitEthernet0/1
+ ip address 192.168.30.1 255.255.255.0
+ no shutdown
+
+
+ >>> BRANCH R2 OSPF <<<
+
+router ospf 10
+ router-id 2.2.2.2
+
+ network 10.2.2.0 0.0.0.3 area 1
+ network 192.168.30.0 0.0.0.255 area 1
+
+ passive-interface GigabitEthernet0/1
+
+
+ >>> BRANCH R3 <<<
+
+ enable
+configure terminal
+
+hostname R3-BRANCH2
+
+no ip domain-lookup
+
+interface GigabitEthernet0/0
+ ip address 10.3.3.2 255.255.255.252
+ no shutdown
+
+interface GigabitEthernet0/1
+ ip address 192.168.40.1 255.255.255.0
+ no shutdown
+
+ >>> BRANCH R3 OSPF <<<
+
+router ospf 10
+ router-id 3.3.3.3
+
+ network 10.3.3.0 0.0.0.3 area 2
+ network 192.168.40.0 0.0.0.255 area 2
+
+ passive-interface GigabitEthernet0/1
+
+
+ >>> SW1 <<<
+
+enable
+configure terminal
+
+hostname S1-CORE
+
+ip routing
+
+vlan 10
+ name USERS
+
+vlan 20
+ name SERVERS
+
+interface Vlan10
+ ip address 192.168.10.254 255.255.255.0
+
+
+interface Vlan20
+ ip address 192.168.20.254 255.255.255.0
+
+
+
+>>> S1 MGMT IP <<<
+
+interface GigabitEthernet0/0
+ no switchport
+ ip address 10.1.1.2 255.255.255.0
+ no shutdown
+
+
+
+
+>>> BRANCH SW2 <<<
+
+enable
+configure terminal
+
+hostname S2-BRANCH1
+
+vlan 10
+ name BRANCH1-USERS
+
+interface GigabitEthernet0/0
+ switchport mode access
+ switchport access vlan 10
+
+interface range GigabitEthernet0/1 - 2
+ switchport mode access
+ switchport access vlan 10
+
+ switchport port-security
+ switchport port-security maximum 1
+ switchport port-security mac-address sticky
+ switchport port-security violation restrict
+
+ spanning-tree portfast
+
+ no shutdown
+
+
+>>> SW3 DHCP SERVER <<<
+
+enable
+configure terminal
+
+hostname S3-BRANCH2
+
+vlan 20
+ name BRANCH2-SERVERS
+
+interface range GigabitEthernet0/1
+
+ switchport mode access
+ switchport access vlan 20
+
+ switchport port-security
+ switchport port-security maximum 1
+ switchport port-security mac-address sticky
+ switchport port-security violation restrict
+
+ spanning-tree portfast
+
+>>> DHCP SERVER <<<
+
+en
+conf t
+host DHCP
+!
+line console 0
+logging sync
+no ip domain lookup
+!
+int g0/0
+ip add	192.168.20.10 255.255.255.0
+no sh
+ex
+!
+ip dhcp excluded-address 192.168.10.1 192.168.10.9
+ip dhcp excluded-address 192.168.30.1 192.168.30.9
+ip dhcp excluded-address 192.168.40.1 192.168.40.9
+!
+ip dhcp pool CCNA
+network 192.168.10.0 255.255.255.0
+default-router 192.168.20.254
+dns-server 8.8.8.8
+!
+ip dhcp pool CCNP1
+network 192.168.30.0 255.255.255.0
+default-router 192.168.20.254
+dns-server 8.8.8.8
+!
+ip dhcp pool CCNP2
+network 192.168.40.0 255.255.255.0
+default-router 192.168.20.254
+dns-server 8.8.8.8
+!
+
+
+>>> DHCP RELAY AGENT <<<
+
+BRANCH R2
+
+interface GigabitEthernet0/1
+ ip helper-address 192.168.20.10
